@@ -1861,7 +1861,7 @@ func applyClaudeHeadersWithDeviceProfile(
 	identityHeader("Anthropic-Version", "2023-06-01")
 	identityHeader("Anthropic-Dangerous-Direct-Browser-Access", "true")
 	identityHeader("X-App", "cli")
-	// Values below match Claude Code 2.1.321 / @anthropic-ai/sdk 0.128.0.
+	// Values below match Claude Code 2.1.345 / @anthropic-ai/sdk 0.128.0.
 	identityHeader("X-Stainless-Retry-Count", "0")
 	identityHeader("X-Stainless-Runtime", "node")
 	identityHeader("X-Stainless-Lang", "js")
@@ -1916,6 +1916,7 @@ func applyClaudeHeadersWithDeviceProfile(
 	// confirmed native client; an unconfirmed caller must not spoof its class.
 	if confirmedClaudeCode {
 		for _, hdr := range []string{
+			"X-Claude-1p-Request-Class",
 			"X-Claude-Code-Request-Class",
 			"X-Claude-Code-Prompt-Id",
 			"X-Claude-Code-Sandy-Plover",
@@ -1938,6 +1939,11 @@ func applyClaudeHeadersWithDeviceProfile(
 		isSubagent := helps.IsClaudeSubagentRequest(incomingHeaders, body)
 		if !isSubagent && r.Header.Get("X-Claude-Code-Request-Class") == "" {
 			r.Header.Set("X-Claude-Code-Request-Class", "main")
+		}
+		// Claude Code 2.1.345 added this first-party routing hint; it is also
+		// omitted when ANTHROPIC_BASE_URL points at a proxy.
+		if !isSubagent && r.Header.Get("X-Claude-1p-Request-Class") == "" {
+			r.Header.Set("X-Claude-1p-Request-Class", "main")
 		}
 		_, billingPromptID := helps.ExtractClaudeBillingTags(body)
 		if billingPromptID != "" {
@@ -2071,6 +2077,7 @@ var claudeWireHeaderCasing = map[string]string{
 	"Anthropic-Beta":              "anthropic-beta",
 	"Anthropic-Version":           "anthropic-version",
 	"X-App":                       "x-app",
+	"X-Claude-1p-Request-Class":   "x-claude-1p-request-class",
 	"X-Claude-Code-Prompt-Id":     "x-claude-code-prompt-id",
 	"X-Claude-Code-Request-Class": "x-claude-code-request-class",
 	"X-Claude-Code-Sandy-Plover":  "x-claude-code-sandy-plover",

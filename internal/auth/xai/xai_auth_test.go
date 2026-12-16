@@ -2,6 +2,7 @@ package xai
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,6 +35,8 @@ func TestValidateOAuthEndpointRejectsNonXAIOrigin(t *testing.T) {
 
 func TestRequestDeviceCodePostsClientIDAndScope(t *testing.T) {
 	var gotForm url.Values
+	var gotBody string
+	var gotHeaders http.Header
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("method = %s, want POST", r.Method)
@@ -41,6 +44,13 @@ func TestRequestDeviceCodePostsClientIDAndScope(t *testing.T) {
 		if got := r.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/x-www-form-urlencoded") {
 			t.Fatalf("Content-Type = %q, want form", got)
 		}
+		raw, errRead := io.ReadAll(r.Body)
+		if errRead != nil {
+			t.Fatalf("ReadAll() error = %v", errRead)
+		}
+		gotBody = string(raw)
+		gotHeaders = r.Header.Clone()
+		r.Body = io.NopCloser(strings.NewReader(gotBody))
 		if err := r.ParseForm(); err != nil {
 			t.Fatalf("ParseForm() error = %v", err)
 		}
@@ -77,11 +87,39 @@ func TestRequestDeviceCodePostsClientIDAndScope(t *testing.T) {
 	if gotForm.Get("scope") != Scope {
 		t.Fatalf("scope = %q, want %q", gotForm.Get("scope"), Scope)
 	}
+	wantBody := "client_id=" + ClientID + "&scope=" + url.QueryEscape(Scope) + "&referrer=grok-build"
+	if gotBody != wantBody {
+		t.Fatalf("device body = %q, want %q", gotBody, wantBody)
+	}
+	if got := gotHeaders.Get("x-grok-client-version"); got != ClientVersion {
+		t.Fatalf("x-grok-client-version = %q, want %q", got, ClientVersion)
+	}
+	if got := gotHeaders.Get("x-grok-client-surface"); got != "headless" {
+		t.Fatalf("x-grok-client-surface = %q, want headless", got)
+	}
+	if got := gotHeaders.Get("User-Agent"); got != clientUserAgent() {
+		t.Fatalf("User-Agent = %q, want %q", got, clientUserAgent())
+	}
+	if got := gotHeaders.Get("Accept"); got != "*/*" {
+		t.Fatalf("Accept = %q, want */*", got)
+	}
 }
 
 func TestPollForTokenExchangesDeviceCode(t *testing.T) {
 	var pollCount int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, errRead := io.ReadAll(r.Body)
+		if errRead != nil {
+			t.Fatalf("ReadAll() error = %v", errRead)
+		}
+		wantBody := "grant_type=" + url.QueryEscape(DeviceCodeGrantType) + "&device_code=device-abc&client_id=" + ClientID
+		if got := string(raw); got != wantBody {
+			t.Fatalf("device token body = %q, want %q", got, wantBody)
+		}
+		if got := r.Header.Get("x-grok-client-surface"); got != "headless" {
+			t.Fatalf("x-grok-client-surface = %q, want headless", got)
+		}
+		r.Body = io.NopCloser(strings.NewReader(string(raw)))
 		if err := r.ParseForm(); err != nil {
 			t.Fatalf("ParseForm() error = %v", err)
 		}
@@ -220,6 +258,7 @@ func TestBuildTokenDataOmitsExpireWhenExpiresInZero(t *testing.T) {
 
 func TestRefreshTokensPostsClientIDAndRefreshToken(t *testing.T) {
 	var gotForm url.Values
+	var gotBody string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("method = %s, want POST", r.Method)
@@ -227,6 +266,12 @@ func TestRefreshTokensPostsClientIDAndRefreshToken(t *testing.T) {
 		if got := r.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/x-www-form-urlencoded") {
 			t.Fatalf("Content-Type = %q, want form", got)
 		}
+		raw, errRead := io.ReadAll(r.Body)
+		if errRead != nil {
+			t.Fatalf("ReadAll() error = %v", errRead)
+		}
+		gotBody = string(raw)
+		r.Body = io.NopCloser(strings.NewReader(gotBody))
 		if err := r.ParseForm(); err != nil {
 			t.Fatalf("ParseForm() error = %v", err)
 		}
@@ -257,6 +302,10 @@ func TestRefreshTokensPostsClientIDAndRefreshToken(t *testing.T) {
 	}
 	if gotForm.Get("refresh_token") != "old-refresh" {
 		t.Fatalf("refresh_token = %q, want old-refresh", gotForm.Get("refresh_token"))
+	}
+	wantBody := "grant_type=refresh_token&client_id=" + ClientID + "&refresh_token=old-refresh"
+	if gotBody != wantBody {
+		t.Fatalf("refresh body = %q, want %q", gotBody, wantBody)
 	}
 }
 
@@ -321,6 +370,52 @@ func TestRefreshTokens_DeduplicatesConcurrentRefresh(t *testing.T) {
 		t.Fatalf("expected both refresh callers to share a single upstream call, got %d", got)
 	}
 }
+
+func TestExchangeBrowserCodeMatchesNativeGrokCLI(t *testing.T) {
+	var gotBody string
+	auth := NewXAIAuth(nil)
+	auth.SetHTTPClient(&http.Client{Transport: xaiRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		raw, errRead := io.ReadAll(r.Body)
+		if errRead != nil {
+			t.Fatalf("ReadAll() error = %v", errRead)
+		}
+		gotBody = string(raw)
+		if got := r.Header.Get("x-grok-client-surface"); got != "" {
+			t.Fatalf("x-grok-client-surface = %q, want unset", got)
+		}
+		if got := r.Header.Get("x-grok-client-version"); got != ClientVersion {
+			t.Fatalf("x-grok-client-version = %q, want %q", got, ClientVersion)
+		}
+		if got := r.Header.Get("Accept"); got != "*/*" {
+			t.Fatalf("Accept = %q, want */*", got)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"access_token":"access","refresh_token":"refresh","expires_in":3600}`)),
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Request:    r,
+		}, nil
+	})})
+	if _, errExchange := auth.ExchangeBrowserCode(
+		context.Background(),
+		"auth-code",
+		"http://127.0.0.1:56121/callback",
+		"verifier",
+		"https://auth.x.ai/oauth2/token",
+	); errExchange != nil {
+		t.Fatalf("ExchangeBrowserCode() error = %v", errExchange)
+	}
+	wantBody := "grant_type=authorization_code&code=auth-code&redirect_uri=" +
+		url.QueryEscape("http://127.0.0.1:56121/callback") +
+		"&client_id=" + ClientID + "&code_verifier=verifier"
+	if gotBody != wantBody {
+		t.Fatalf("exchange body = %q, want %q", gotBody, wantBody)
+	}
+}
+
+type xaiRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f xaiRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func TestXAIAuthDefaultPollInterval(t *testing.T) {
 	auth := NewXAIAuth(nil)

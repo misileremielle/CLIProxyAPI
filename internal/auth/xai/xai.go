@@ -12,6 +12,7 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/singleflight"
@@ -79,7 +80,8 @@ func (a *XAIAuth) discover(ctx context.Context, browser bool) (*Discovery, error
 	if err != nil {
 		return nil, fmt.Errorf("xai discovery: create request: %w", err)
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", clientUserAgent())
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("xai discovery: request failed: %w", err)
@@ -134,16 +136,20 @@ func (a *XAIAuth) RequestDeviceCode(ctx context.Context, deviceAuthorizationEndp
 		return nil, fmt.Errorf("xai device code: device authorization endpoint is required")
 	}
 
-	form := url.Values{
-		"client_id": {ClientID},
-		"scope":     {Scope},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, deviceAuthorizationEndpoint, strings.NewReader(form.Encode()))
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "scope", Value: Scope},
+		misc.OAuthPair{Key: "referrer", Value: ClientReferrer},
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, deviceAuthorizationEndpoint, strings.NewReader(form))
 	if err != nil {
 		return nil, fmt.Errorf("xai device code: create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", clientUserAgent())
+	req.Header.Set("x-grok-client-version", ClientVersion)
+	req.Header.Set("x-grok-client-surface", "headless")
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
@@ -267,18 +273,21 @@ func (a *XAIAuth) PollForToken(ctx context.Context, deviceCode *DeviceCodeRespon
 // exchangeDeviceCode attempts to exchange a device code for tokens.
 // Returns (token, error, nextInterval, shouldContinue).
 func (a *XAIAuth) exchangeDeviceCode(ctx context.Context, tokenEndpoint, deviceCode string, interval time.Duration) (*TokenData, error, time.Duration, bool) {
-	form := url.Values{
-		"grant_type":  {DeviceCodeGrantType},
-		"device_code": {strings.TrimSpace(deviceCode)},
-		"client_id":   {ClientID},
-	}
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "grant_type", Value: DeviceCodeGrantType},
+		misc.OAuthPair{Key: "device_code", Value: strings.TrimSpace(deviceCode)},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+	)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(tokenEndpoint), strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(tokenEndpoint), strings.NewReader(form))
 	if err != nil {
 		return nil, fmt.Errorf("xai device token: create request: %w", err), interval, false
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", clientUserAgent())
+	req.Header.Set("x-grok-client-version", ClientVersion)
+	req.Header.Set("x-grok-client-surface", "headless")
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
@@ -375,24 +384,26 @@ func (a *XAIAuth) RefreshTokens(ctx context.Context, refreshToken, tokenEndpoint
 }
 
 func (a *XAIAuth) refreshTokensSingleFlight(ctx context.Context, refreshToken, tokenEndpoint string) (*TokenData, error) {
-	form := url.Values{
-		"grant_type":    {"refresh_token"},
-		"client_id":     {ClientID},
-		"refresh_token": {refreshToken},
-	}
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "grant_type", Value: "refresh_token"},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "refresh_token", Value: refreshToken},
+	)
 	return a.postTokenForm(ctx, tokenEndpoint, form)
 }
 
-func (a *XAIAuth) postTokenForm(ctx context.Context, tokenEndpoint string, form url.Values) (*TokenData, error) {
+func (a *XAIAuth) postTokenForm(ctx context.Context, tokenEndpoint string, form string) (*TokenData, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(tokenEndpoint), strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(tokenEndpoint), strings.NewReader(form))
 	if err != nil {
 		return nil, fmt.Errorf("xai token request: create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", clientUserAgent())
+	req.Header.Set("x-grok-client-version", ClientVersion)
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("xai token request failed: %w", err)
@@ -509,7 +520,14 @@ func (a *XAIAuth) ExchangeBrowserCode(ctx context.Context, code, redirect, verif
 	if err != nil {
 		return nil, err
 	}
-	td, err := a.postTokenForm(ctx, endpoint, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect}, "client_id": {ClientID}, "code_verifier": {verifier}})
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "grant_type", Value: "authorization_code"},
+		misc.OAuthPair{Key: "code", Value: code},
+		misc.OAuthPair{Key: "redirect_uri", Value: redirect},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "code_verifier", Value: verifier},
+	)
+	td, err := a.postTokenForm(ctx, endpoint, form)
 	if err != nil {
 		return nil, err
 	}

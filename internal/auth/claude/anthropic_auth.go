@@ -8,13 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/singleflight"
@@ -22,7 +22,7 @@ import (
 
 // OAuth configuration constants for Claude/Anthropic
 const (
-	AuthURL = "https://claude.ai/oauth/authorize"
+	AuthURL = "https://claude.com/cai/oauth/authorize"
 	// TokenURL is the authorization-code exchange endpoint. Claude Code 2.1.220
 	// posts the code exchange to platform.claude.com, not api.anthropic.com.
 	TokenURL        = "https://platform.claude.com/v1/oauth/token"
@@ -33,11 +33,13 @@ const (
 	RolesURL         = "https://api.anthropic.com/api/oauth/claude_cli/roles"
 	ClientID         = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 	RedirectURI      = "http://localhost:54545/callback"
-	ClaudeOAuthScope = "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
+	ClaudeOAuthScope = "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write"
 
 	// Native Claude Code includes the Console scope when authorizing a new login.
 	// Keep the established token refresh scope unchanged.
-	claudeOAuthAuthorizeScope = "org:create_api_key " + ClaudeOAuthScope
+	claudeOAuthDesktopConfigScope          = "org:desktop_config"
+	claudeOAuthAuthorizeScope              = "org:create_api_key " + ClaudeOAuthScope + " " + claudeOAuthDesktopConfigScope
+	claudeOAuthAuthorizeScopeWithoutCreate = ClaudeOAuthScope + " " + claudeOAuthDesktopConfigScope
 
 	claudeRefreshMinBackoff       = 5 * time.Second
 	claudeRefreshMaxBackoff       = 5 * time.Minute
@@ -180,6 +182,14 @@ type authorizationCodeExchangeRequest struct {
 	State        string `json:"state"`
 }
 
+// claudeRefreshTokenRequest mirrors the native Claude Code refresh body order.
+type claudeRefreshTokenRequest struct {
+	GrantType    string `json:"grant_type"`
+	RefreshToken string `json:"refresh_token"`
+	ClientID     string `json:"client_id"`
+	Scope        string `json:"scope"`
+}
+
 // OAuthProfile is the account identity returned by Anthropic's OAuth profile endpoint.
 type OAuthProfile struct {
 	Account struct {
@@ -204,7 +214,7 @@ type ClaudeAuth struct {
 
 func resolveClaudeAuthorizeScope(cfg *config.Config) string {
 	if cfg != nil && !cfg.Claude.OAuthIncludeCreateAPIKeyEnabled() {
-		return ClaudeOAuthScope
+		return claudeOAuthAuthorizeScopeWithoutCreate
 	}
 	return claudeOAuthAuthorizeScope
 }
@@ -365,18 +375,17 @@ func (o *ClaudeAuth) GenerateAuthURL(state string, pkceCodes *PKCECodes) (string
 		scope = o.authorizeScope
 	}
 
-	params := url.Values{
-		"code":                  {"true"},
-		"client_id":             {ClientID},
-		"response_type":         {"code"},
-		"redirect_uri":          {RedirectURI},
-		"scope":                 {scope},
-		"code_challenge":        {pkceCodes.CodeChallenge},
-		"code_challenge_method": {"S256"},
-		"state":                 {state},
-	}
-
-	authURL := fmt.Sprintf("%s?%s", AuthURL, params.Encode())
+	query := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "code", Value: "true"},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "response_type", Value: "code"},
+		misc.OAuthPair{Key: "redirect_uri", Value: RedirectURI},
+		misc.OAuthPair{Key: "scope", Value: scope},
+		misc.OAuthPair{Key: "code_challenge", Value: pkceCodes.CodeChallenge},
+		misc.OAuthPair{Key: "code_challenge_method", Value: "S256"},
+		misc.OAuthPair{Key: "state", Value: state},
+	)
+	authURL := fmt.Sprintf("%s?%s", AuthURL, query)
 	return authURL, state, nil
 }
 
@@ -577,11 +586,11 @@ func (o *ClaudeAuth) refreshTokensSingleFlight(ctx context.Context, refreshToken
 		}
 	}
 
-	reqBody := map[string]interface{}{
-		"client_id":     ClientID,
-		"grant_type":    "refresh_token",
-		"refresh_token": refreshToken,
-		"scope":         ClaudeOAuthScope,
+	reqBody := claudeRefreshTokenRequest{
+		GrantType:    "refresh_token",
+		RefreshToken: refreshToken,
+		ClientID:     ClientID,
+		Scope:        ClaudeOAuthScope,
 	}
 
 	jsonBody, err := json.Marshal(reqBody)

@@ -41,9 +41,15 @@ func TestGenerateAuthURLUsesNativeClaudeCodeScopes(t *testing.T) {
 	if errParse != nil {
 		t.Fatalf("parse authorization URL: %v", errParse)
 	}
-	const wantScope = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
+	const wantScope = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write org:desktop_config"
 	if got := parsed.Query().Get("scope"); got != wantScope {
 		t.Errorf("authorization scope = %q, want %q", got, wantScope)
+	}
+	if parsed.Scheme != "https" || parsed.Host != "claude.com" || parsed.Path != "/cai/oauth/authorize" {
+		t.Errorf("authorization endpoint = %q, want https://claude.com/cai/oauth/authorize", parsed.Scheme+"://"+parsed.Host+parsed.Path)
+	}
+	if got := parsed.Query().Get("redirect_uri"); got != RedirectURI {
+		t.Errorf("redirect_uri = %q, want %q", got, RedirectURI)
 	}
 	if returnedState != state || parsed.Query().Get("state") != state {
 		t.Error("authorization URL did not preserve the supplied state")
@@ -83,7 +89,7 @@ func TestGenerateAuthURLRespectsOAuthIncludeCreateAPIKeyConfig(t *testing.T) {
 					OAuthIncludeCreateAPIKey: new(false),
 				},
 			},
-			wantScope: ClaudeOAuthScope,
+			wantScope: "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write org:desktop_config",
 		},
 	}
 
@@ -105,5 +111,19 @@ func TestGenerateAuthURLRespectsOAuthIncludeCreateAPIKeyConfig(t *testing.T) {
 				t.Error("authorization URL did not preserve the supplied state")
 			}
 		})
+	}
+}
+
+func TestGeneratePKCECodesMatchesNativeClaudeCodeVerifierLength(t *testing.T) {
+	pkce, errGenerate := GeneratePKCECodes()
+	if errGenerate != nil {
+		t.Fatalf("GeneratePKCECodes() error = %v", errGenerate)
+	}
+	if len(pkce.CodeVerifier) != 43 {
+		t.Fatalf("code verifier length = %d, want 43", len(pkce.CodeVerifier))
+	}
+	decoded, errDecode := base64.RawURLEncoding.DecodeString(pkce.CodeVerifier)
+	if errDecode != nil || len(decoded) != 32 {
+		t.Fatalf("verifier decoded length = %d, error = %v, want 32 bytes", len(decoded), errDecode)
 	}
 }

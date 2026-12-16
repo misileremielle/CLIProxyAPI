@@ -22,6 +22,9 @@ func TestMetaAuth_StartDeviceFlow(t *testing.T) {
 		if r.Form.Get("client_id") != ClientID {
 			t.Errorf("expected client_id %s, got %s", ClientID, r.Form.Get("client_id"))
 		}
+		if got := r.Header.Get("X-Api-Version"); got != "1.0.0" {
+			t.Errorf("expected X-Api-Version 1.0.0, got %s", got)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(DeviceCodeResponse{
 			DeviceCode:              "test-device-code",

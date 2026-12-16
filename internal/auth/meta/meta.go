@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	log "github.com/sirupsen/logrus"
 )
@@ -265,16 +265,17 @@ func (a *MetaAuth) StartDeviceFlowWithEndpoint(ctx context.Context, endpoint str
 		endpoint = DeviceAuthorizationEndpoint
 	}
 
-	form := url.Values{
-		"client_id": {ClientID},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form))
 	if err != nil {
 		return nil, fmt.Errorf("meta device flow: create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "muse-code/1.0.2")
+	req.Header.Set("X-Api-Version", "1.0.0")
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
@@ -344,18 +345,19 @@ func (a *MetaAuth) WaitForAuthorization(ctx context.Context, dcr *DeviceCodeResp
 		case <-ctx.Done():
 			return nil, fmt.Errorf("meta auth: authorization timed out or canceled: %w", ctx.Err())
 		case <-ticker.C:
-			form := url.Values{
-				"grant_type":  {DeviceCodeGrantType},
-				"device_code": {dcr.DeviceCode},
-				"client_id":   {ClientID},
-			}
-			req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
+			form := misc.EncodeFormPairs(
+				misc.OAuthPair{Key: "grant_type", Value: DeviceCodeGrantType},
+				misc.OAuthPair{Key: "device_code", Value: dcr.DeviceCode},
+				misc.OAuthPair{Key: "client_id", Value: ClientID},
+			)
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint, strings.NewReader(form))
 			if err != nil {
 				return nil, fmt.Errorf("meta auth: create token request: %w", err)
 			}
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("Accept", "application/json")
 			req.Header.Set("User-Agent", "muse-code/1.0.2")
+			req.Header.Set("X-Api-Version", "1.0.0")
 
 			resp, err := a.httpClient.Do(req)
 			if err != nil {
@@ -450,6 +452,7 @@ func (a *MetaAuth) MintAPIKey(ctx context.Context, dcaToken string) (*MintedKeyR
 	}
 	req.Header.Set("Authorization", "Bearer "+dcaToken)
 	req.Header.Set("User-Agent", "muse-code/1.0.2")
+	req.Header.Set("X-Api-Version", "1.0.0")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 

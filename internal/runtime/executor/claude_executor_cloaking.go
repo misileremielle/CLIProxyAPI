@@ -1250,12 +1250,12 @@ Report what actually happened, not what you intended. When you say something is 
 
 func checkSystemInstructionsWithMode(payload []byte, strictMode bool, keepCallerSystemTopLevel ...bool) []byte {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningMode(payload, strictMode, false, "2.1.321", "cli", "", keepAtTopLevel)
+	return checkSystemInstructionsWithSigningMode(payload, strictMode, false, "2.1.345", "cli", "", keepAtTopLevel)
 }
 
 func checkSystemInstructionsWithModeDoc(doc *ojson.Doc, strictMode bool, keepCallerSystemTopLevel ...bool) bool {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningModeDoc(doc, strictMode, false, "2.1.321", "cli", "", keepAtTopLevel)
+	return checkSystemInstructionsWithSigningModeDoc(doc, strictMode, false, "2.1.345", "cli", "", keepAtTopLevel)
 }
 
 // checkSystemInstructionsWithSigningMode keeps the top-level system in Claude
@@ -1489,6 +1489,9 @@ func checkSystemInstructionsWithTurnOptionsDoc(
 		injectClaudeCodeCurrentDateInternalDoc(doc, currentDate, isExplicit)
 		return true
 	}
+	for i := range forwardedSystemBlocks {
+		forwardedSystemBlocks[i].Text = helps.ObfuscateSensitiveWordsText(forwardedSystemBlocks[i].Text, claudeDefaultSensitiveWordMatcher)
+	}
 	if claudeBodyHasAdvisorToolDoc(doc) || claudeHistoryHasAdvisorCallOrResultDoc(doc) {
 		for _, block := range forwardedSystemBlocks {
 			systemBlocks = append(systemBlocks, buildForwardedSystemBlock(block.Text, block, isExplicit))
@@ -1570,6 +1573,9 @@ func relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc *ojson.Doc, stric
 	}
 	if len(forwardedSystemBlocks) == 0 {
 		return doc.Delete("system") == nil
+	}
+	for i := range forwardedSystemBlocks {
+		forwardedSystemBlocks[i].Text = helps.ObfuscateSensitiveWordsText(forwardedSystemBlocks[i].Text, claudeDefaultSensitiveWordMatcher)
 	}
 	if claudeBodyHasAdvisorToolDoc(doc) || claudeHistoryHasAdvisorCallOrResultDoc(doc) {
 		// When an advisor tool is declared or present in history, the Messages path
@@ -3337,9 +3343,10 @@ func (s claudeCloakSettings) effectiveEntrypoint() string {
 const claudeMatcherCacheCapacity = 1024
 
 var (
-	claudeMatcherCacheMu    sync.RWMutex
-	claudeMatcherCache      = make(map[string]*helps.SensitiveWordMatcher)
-	claudeMatcherCacheOrder []string
+	claudeMatcherCacheMu              sync.RWMutex
+	claudeMatcherCache                = make(map[string]*helps.SensitiveWordMatcher)
+	claudeMatcherCacheOrder           []string
+	claudeDefaultSensitiveWordMatcher = helps.BuildSensitiveWordMatcherWithPatterns(nil, nil, defaultCodingAgentSensitivePatterns)
 )
 
 func (s claudeCloakSettings) buildSensitiveWordMatcher() *helps.SensitiveWordMatcher {

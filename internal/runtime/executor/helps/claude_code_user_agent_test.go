@@ -99,7 +99,7 @@ func TestDetectClaudeCodeRequestUserAgentFieldsKeepNativeGuards(t *testing.T) {
 		name, userAgent, missingHeader                  string
 		missingMetadata, allowEntrypoint, wantConfirmed bool
 	}{
-		{name: "old patch", userAgent: "claude-cli/2.1.320 (external, cli, workload/cron)"},
+		{name: "old patch", userAgent: "claude-cli/2.1.344 (external, cli, workload/cron)"},
 		{name: "unknown release line", userAgent: "claude-cli/2.2.0 (external, cli, workload/cron)"},
 		{name: "unknown entrypoint", userAgent: "claude-cli/2.1.353 (external, other-client, workload/cron)"},
 		{name: "missing app", missingHeader: "X-App"},
@@ -143,12 +143,12 @@ func TestClaudeDeviceProfileUserAgentFieldsStayRequestScoped(t *testing.T) {
 			client := newFakeClaudeDeviceProfileKVClient()
 			useFakeClaudeDeviceProfileKVClient(t, client, homeMode, nil)
 			auth := &cliproxyauth.Auth{ID: "request-fields-" + name}
-			baseUA := "claude-cli/2.1.321 (external, cli, agent-sdk/0.2.133)"
-			cronUA := "claude-cli/2.1.321 (external, cli, workload/cron, agent-sdk/0.2.133, future-feature/value)"
+			baseUA := "claude-cli/2.1.345 (external, cli, agent-sdk/0.2.133)"
+			cronUA := "claude-cli/2.1.345 (external, cli, workload/cron, agent-sdk/0.2.133, future-feature/value)"
 			for _, testCase := range []struct{ userAgent, want string }{
-				{userAgent: cronUA, want: "claude-cli/2.1.321 (external, cli, agent-sdk/0.2.133, workload/cron, future-feature/value)"},
+				{userAgent: cronUA, want: "claude-cli/2.1.345 (external, cli, agent-sdk/0.2.133, workload/cron, future-feature/value)"},
 				{userAgent: baseUA, want: baseUA},
-				{userAgent: "claude-cli/2.1.321 (external, cli, future-feature/next)", want: "claude-cli/2.1.321 (external, cli, agent-sdk/0.2.133, future-feature/next)"},
+				{userAgent: "claude-cli/2.1.345 (external, cli, future-feature/next)", want: "claude-cli/2.1.345 (external, cli, agent-sdk/0.2.133, future-feature/next)"},
 				{want: baseUA},
 			} {
 				headers := claudeDeviceHeaders(testCase.userAgent)

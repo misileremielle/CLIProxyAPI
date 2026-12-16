@@ -73,15 +73,20 @@ func NewAntigravityExecutor(cfg *config.Config) *AntigravityExecutor {
 }
 
 func (e *AntigravityExecutor) getSensitiveWordMatcher() *helps.SensitiveWordMatcher {
-	if e == nil || e.cfg == nil {
+	if e == nil {
 		return nil
 	}
-	words := e.cfg.Antigravity.SensitiveWords
-	replacements := e.cfg.Antigravity.SensitiveWordsReplace
-	patterns := e.cfg.Antigravity.SensitivePatternsReplace
-	if len(words) == 0 && len(replacements) == 0 && len(patterns) == 0 {
-		return nil
+	var words []string
+	var replacements map[string]string
+	var configuredPatterns []config.SensitivePatternRule
+	if e.cfg != nil {
+		words = e.cfg.Antigravity.SensitiveWords
+		replacements = e.cfg.Antigravity.SensitiveWordsReplace
+		configuredPatterns = e.cfg.Antigravity.SensitivePatternsReplace
 	}
+	patterns := make([]config.SensitivePatternRule, 0, len(configuredPatterns)+len(defaultCodingAgentSensitivePatterns))
+	patterns = append(patterns, configuredPatterns...)
+	patterns = append(patterns, defaultCodingAgentSensitivePatterns...)
 	key := helps.SensitiveWordConfigCacheKeyWithPatterns(words, replacements, patterns)
 	e.matcherMu.RLock()
 	if e.lastWordsKey == key {

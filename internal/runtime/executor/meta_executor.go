@@ -22,12 +22,12 @@ var (
 	_ cliproxyauth.RequestAuthPreparer = (*MetaExecutor)(nil)
 )
 
-// Captured from Muse Code 1.4.14-R7309.1 (build dec7d7497fecdad135ec5835a8161dbc92e55b58)
+// Captured from Muse Code 1.4.28-R10562.1 (build 0820a98921ca9656eebda8be3a42f861f2cafd12)
 // on linux-x86_64. Header parity alone does not satisfy subscription-key
 // attestation for tool-bearing requests; see helps.EnsureMetaMuseToolNamespace.
 const (
-	metaClientVersion = "1.4.14"
-	metaClientBuild   = "dec7d7497fecdad135ec5835a8161dbc92e55b58"
+	metaClientVersion = "1.4.28"
+	metaClientBuild   = "0820a98921ca9656eebda8be3a42f861f2cafd12"
 	metaClientSurface = "tbh:exec"
 )
 

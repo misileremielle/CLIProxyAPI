@@ -36,8 +36,8 @@ func GeneratePKCECodes() (*PKCECodes, error) {
 // that is later used to prove possession of the client that initiated the
 // authorization request.
 func generateCodeVerifier() (string, error) {
-	// Generate 96 random bytes (will result in 128 base64 characters)
-	bytes := make([]byte, 96)
+	// Native Codex generates 64 random bytes (86 base64url characters).
+	bytes := make([]byte, 64)
 	_, err := rand.Read(bytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate random bytes: %w", err)

@@ -614,6 +614,8 @@ upstream:
     # cloak:
     #   entrypoint: "cli"              # "cli" (default, interactive CLI) or "sdk-cli" (non-interactive claude -p / Agent SDK CLI;
     #                                  # switches identity text, cc_entrypoint, User-Agent suffix, and cli-only betas together)
+    #                                  # Cloaked requests also always clean known Claude Code / Agent SDK boilerplate
+    #                                  # from forwarded caller system blocks without rewriting the synthesized identity.
     #   system-prompt-prefix: ""       # optional inline extra top-level system text (or JSON array of text blocks) inserted after billing & identity
     #   system-prompt-prefix-file: ""  # optional file path loaded when system-prompt-prefix is empty
     #   cache-ttl: ""                  # optional default prompt cache TTL for cloaked requests: "5m" or "1h" (empty keeps default: 1h on OAuth/CLI profiles)
@@ -643,7 +645,7 @@ upstream:
     # the same exact software baseline rather than learning newer client versions (unless the
     # credential resolves to cloak_mode: never, which preserves the confirmed caller's headers).
     # header-defaults:
-    #   user-agent: "claude-cli/2.1.321 (external, cli)"
+    #   user-agent: "claude-cli/2.1.345 (external, cli)"
     #   package-version: "0.128.0"
     #   runtime-version: "v26.12.1"
     #   os: "MacOS"
@@ -964,6 +966,7 @@ upstream:
 #             sensitive-patterns-replace:  # optional: ordered Go RE2 regex replacements ("replacement": "" deletes matches)
 #               - pattern: '(?m)^You are omp[^\n]*\n?'
 #                 replacement: ""
+#             # Cloaked requests always clean known Claude Code / Agent SDK boilerplate from forwarded caller system blocks.
 #             cache-user-id: true          # optional: default is false; set true to reuse cached user_id per API key instead of generating a random one each request
 #             entrypoint: "cli"            # optional: "cli" (default) or "sdk-cli" (switches identity text, cc_entrypoint, User-Agent suffix, and cli-only betas together)
 #             system-prompt-prefix: ""     # optional: extra top-level system text (or JSON array of text blocks) inserted after billing & identity
@@ -1372,6 +1375,9 @@ oauth:
 
     # Antigravity provider behavior.
     antigravity:
+      # Built-in Claude Code / Claude Agent SDK prompt cleanup is always applied to
+      # system instructions. Optional regex rules are matched first so they can
+      # override an overlapping built-in rule.
       # sensitive-words:              # optional: words to obfuscate with combining grapheme joiners (U+034F) in system instructions
       #   - "API"
       #   - "proxy"

@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 )
@@ -94,19 +94,18 @@ func BuildXAIAuthorizationURL(endpoint, redirect, challenge, state, nonce string
 	if strings.TrimSpace(nonce) == "" {
 		return "", fmt.Errorf("xai authorize URL: nonce is required")
 	}
-	values := url.Values{
-		"response_type":         {"code"},
-		"client_id":             {xaiauth.ClientID},
-		"redirect_uri":          {strings.TrimSpace(redirect)},
-		"scope":                 {xaiauth.Scope},
-		"code_challenge":        {strings.TrimSpace(challenge)},
-		"code_challenge_method": {"S256"},
-		"state":                 {strings.TrimSpace(state)},
-		"nonce":                 {strings.TrimSpace(nonce)},
-		"plan":                  {"generic"},
-		"referrer":              {"cli-proxy-api"},
-	}
-	return endpoint + "?" + values.Encode(), nil
+	query := misc.EncodeQueryPairs(
+		misc.OAuthPair{Key: "response_type", Value: "code"},
+		misc.OAuthPair{Key: "client_id", Value: xaiauth.ClientID},
+		misc.OAuthPair{Key: "redirect_uri", Value: strings.TrimSpace(redirect)},
+		misc.OAuthPair{Key: "scope", Value: xaiauth.Scope},
+		misc.OAuthPair{Key: "code_challenge", Value: strings.TrimSpace(challenge)},
+		misc.OAuthPair{Key: "code_challenge_method", Value: "S256"},
+		misc.OAuthPair{Key: "state", Value: strings.TrimSpace(state)},
+		misc.OAuthPair{Key: "nonce", Value: strings.TrimSpace(nonce)},
+		misc.OAuthPair{Key: "referrer", Value: xaiauth.ClientReferrer},
+	)
+	return endpoint + "?" + query, nil
 }
 func NewXAIBrowserLogin(cfg *config.Config) *xaiauth.XAIAuth { return xaiauth.NewXAIAuth(cfg) }
 

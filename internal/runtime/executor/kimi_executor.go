@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
+	kimiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
@@ -1533,17 +1530,13 @@ func (e *KimiExecutor) Refresh(ctx context.Context, auth *cliproxyauth.Auth) (*c
 }
 
 // applyKimiHeaders sets required headers for Kimi API requests.
-// Headers identify CLIProxyAPI with the current build version.
+// Headers identify the native Kimi Code CLI version.
 func applyKimiHeaders(r *http.Request, token string, stream bool) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+token)
-	// Identify requests with the current CLIProxyAPI version.
-	r.Header.Set("User-Agent", "CLIProxyAPI/"+buildinfo.Version)
-	r.Header.Set("X-Msh-Platform", "CLIProxyAPI")
-	r.Header.Set("X-Msh-Version", buildinfo.Version)
-	r.Header.Set("X-Msh-Device-Name", getKimiHostname())
-	r.Header.Set("X-Msh-Device-Model", getKimiDeviceModel())
-	r.Header.Set("X-Msh-Device-Id", getKimiDeviceID())
+	for key, value := range kimiauth.CommonHeaders("") {
+		r.Header.Set(key, value)
+	}
 	if stream {
 		r.Header.Set("Accept", "text/event-stream")
 		return
@@ -1561,43 +1554,17 @@ func applyKimiHeadersWithAuth(r *http.Request, token string, stream bool, auth *
 
 // getKimiHostname returns the machine hostname.
 func getKimiHostname() string {
-	hostname, err := os.Hostname()
-	if err != nil {
-		return "unknown"
-	}
-	return hostname
+	return kimiauth.DeviceName()
 }
 
 // getKimiDeviceModel returns a device model string matching kimi-cli format.
 func getKimiDeviceModel() string {
-	return fmt.Sprintf("%s %s", runtime.GOOS, runtime.GOARCH)
+	return kimiauth.DeviceModel()
 }
 
 // getKimiDeviceID returns a stable device ID, matching kimi-cli storage location.
 func getKimiDeviceID() string {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return "cli-proxy-api-device"
-	}
-	// Check kimi-cli's device_id location first (platform-specific)
-	var kimiShareDir string
-	switch runtime.GOOS {
-	case "darwin":
-		kimiShareDir = filepath.Join(homeDir, "Library", "Application Support", "kimi")
-	case "windows":
-		appData := os.Getenv("APPDATA")
-		if appData == "" {
-			appData = filepath.Join(homeDir, "AppData", "Roaming")
-		}
-		kimiShareDir = filepath.Join(appData, "kimi")
-	default: // linux and other unix-like
-		kimiShareDir = filepath.Join(homeDir, ".local", "share", "kimi")
-	}
-	deviceIDPath := filepath.Join(kimiShareDir, "device_id")
-	if data, err := os.ReadFile(deviceIDPath); err == nil {
-		return strings.TrimSpace(string(data))
-	}
-	return "cli-proxy-api-device"
+	return kimiauth.GetOrCreateDeviceID()
 }
 
 // kimiCreds extracts the access token from auth.

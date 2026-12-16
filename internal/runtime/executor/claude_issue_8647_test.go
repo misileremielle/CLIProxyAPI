@@ -474,7 +474,7 @@ func TestClaudeExecutor_CloakPrefixMultiBlockStrictExplicitTitleAndErrors_Issue8
 			t.Fatalf("NewRequest error: %v", errReq)
 		}
 		nativeHeaders := http.Header{
-			"User-Agent":     {"claude-cli/2.1.321 (external, cli)"},
+			"User-Agent":     {"claude-cli/2.1.345 (external, cli)"},
 			"X-App":          {"cli"},
 			"Anthropic-Beta": {"claude-code-20250219,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12"},
 		}
@@ -482,7 +482,7 @@ func TestClaudeExecutor_CloakPrefixMultiBlockStrictExplicitTitleAndErrors_Issue8
 		if errHdr := applyClaudeHeaders(nativeReq, auth, "sk-ant-oat-test", false, nil, body, cfg, nativeHeaders, true, ""); errHdr != nil {
 			t.Fatalf("applyClaudeHeaders() error = %v", errHdr)
 		}
-		if ua := nativeReq.Header.Get("User-Agent"); ua != "claude-cli/2.1.321 (external, cli)" {
+		if ua := nativeReq.Header.Get("User-Agent"); ua != "claude-cli/2.1.345 (external, cli)" {
 			t.Errorf("native User-Agent = %q, want unchanged cli UA", ua)
 		}
 		if betas := nativeReq.Header.Get("Anthropic-Beta"); !strings.Contains(betas, claudeRedactThinkingBeta) {

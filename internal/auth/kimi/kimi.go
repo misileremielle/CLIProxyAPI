@@ -8,15 +8,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
@@ -366,54 +363,27 @@ func (c *DeviceFlowClient) SetHTTPClient(client *http.Client) {
 	}
 }
 
-// getOrCreateDeviceID returns an in-memory device ID for the current authentication flow.
-func getOrCreateDeviceID() string {
-	return uuid.New().String()
-}
+// getOrCreateDeviceID returns the persisted native device ID.
+func getOrCreateDeviceID() string { return GetOrCreateDeviceID() }
 
-// getDeviceModel returns a device model string.
-func getDeviceModel() string {
-	osName := runtime.GOOS
-	arch := runtime.GOARCH
-
-	switch osName {
-	case "darwin":
-		return fmt.Sprintf("macOS %s", arch)
-	case "windows":
-		return fmt.Sprintf("Windows %s", arch)
-	case "linux":
-		return fmt.Sprintf("Linux %s", arch)
-	default:
-		return fmt.Sprintf("%s %s", osName, arch)
-	}
-}
+// getDeviceModel returns a native device model string.
+func getDeviceModel() string { return DeviceModel() }
 
 // getHostname returns the machine hostname.
-func getHostname() string {
-	hostname, err := os.Hostname()
-	if err != nil {
-		return "unknown"
-	}
-	return hostname
-}
+func getHostname() string { return DeviceName() }
 
 // commonHeaders returns headers required for Kimi API requests.
 func (c *DeviceFlowClient) commonHeaders() map[string]string {
-	return map[string]string{
-		"X-Msh-Platform":     "CLIProxyAPI",
-		"X-Msh-Version":      buildinfo.Version,
-		"X-Msh-Device-Name":  getHostname(),
-		"X-Msh-Device-Model": getDeviceModel(),
-		"X-Msh-Device-Id":    c.deviceID,
-	}
+	return CommonHeaders(c.deviceID)
 }
 
 // RequestDeviceCode initiates the device flow by requesting a device code from Kimi.
 func (c *DeviceFlowClient) RequestDeviceCode(ctx context.Context) (*DeviceCodeResponse, error) {
-	data := url.Values{}
-	data.Set("client_id", kimiClientID)
+	data := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "client_id", Value: kimiClientID},
+	)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.deviceCodeURL(), strings.NewReader(data.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.deviceCodeURL(), strings.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("kimi: failed to create device code request: %w", err)
 	}
@@ -496,12 +466,13 @@ func (c *DeviceFlowClient) PollForToken(ctx context.Context, deviceCode *DeviceC
 // exchangeDeviceCode attempts to exchange the device code for an access token.
 // Returns (token, error, shouldContinue).
 func (c *DeviceFlowClient) exchangeDeviceCode(ctx context.Context, deviceCode string) (*KimiTokenData, error, bool) {
-	data := url.Values{}
-	data.Set("client_id", kimiClientID)
-	data.Set("device_code", deviceCode)
-	data.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+	data := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "client_id", Value: kimiClientID},
+		misc.OAuthPair{Key: "device_code", Value: deviceCode},
+		misc.OAuthPair{Key: "grant_type", Value: "urn:ietf:params:oauth:grant-type:device_code"},
+	)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL(), strings.NewReader(data.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL(), strings.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("kimi: failed to create token request: %w", err), false
 	}
@@ -599,12 +570,13 @@ func (c *DeviceFlowClient) RefreshToken(ctx context.Context, refreshToken string
 }
 
 func (c *DeviceFlowClient) refreshTokenSingleFlight(ctx context.Context, refreshToken string) (*KimiTokenData, error) {
-	data := url.Values{}
-	data.Set("client_id", kimiClientID)
-	data.Set("grant_type", "refresh_token")
-	data.Set("refresh_token", refreshToken)
+	data := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "client_id", Value: kimiClientID},
+		misc.OAuthPair{Key: "grant_type", Value: "refresh_token"},
+		misc.OAuthPair{Key: "refresh_token", Value: refreshToken},
+	)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL(), strings.NewReader(data.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL(), strings.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("kimi: failed to create refresh request: %w", err)
 	}

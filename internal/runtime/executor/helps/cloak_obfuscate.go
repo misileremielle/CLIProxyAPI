@@ -774,6 +774,16 @@ func ObfuscateSensitiveWordsDoc(doc *ojson.Doc, matcher *SensitiveWordMatcher) b
 	return modified
 }
 
+// ObfuscateSensitiveWordsText transforms one sensitive-words text value. It is
+// used for caller system blocks that have already been detached from the
+// request body, so synthesized Claude Code blocks can be left untouched.
+func ObfuscateSensitiveWordsText(text string, matcher *SensitiveWordMatcher) string {
+	if !matcher.hasRules() || text == "" {
+		return text
+	}
+	return matcher.obfuscateText(text)
+}
+
 // ObfuscateSensitiveWordsInSystemInstruction obfuscates sensitive words in an Antigravity system instruction.
 func ObfuscateSensitiveWordsInSystemInstruction(payload []byte, matcher *SensitiveWordMatcher) []byte {
 	if !matcher.hasRules() || len(payload) == 0 {

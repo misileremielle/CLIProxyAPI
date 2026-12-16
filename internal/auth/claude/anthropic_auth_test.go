@@ -503,7 +503,7 @@ func TestRefreshTokensUsesNative220ControlPlaneShape(t *testing.T) {
 					if errRead != nil {
 						t.Fatal(errRead)
 					}
-					wantBody := `{"client_id":"` + ClientID + `","grant_type":"refresh_token","refresh_token":"` + refreshToken + `","scope":"user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"}`
+					wantBody := `{"grant_type":"refresh_token","refresh_token":"` + refreshToken + `","client_id":"` + ClientID + `","scope":"user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write"}`
 					if got := string(body); got != wantBody {
 						t.Fatalf("refresh body = %q, want %q", got, wantBody)
 					}

@@ -2,16 +2,17 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
+	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
@@ -79,7 +80,7 @@ func BeginBrowserLogin(ctx context.Context, cfg *config.Config, provider, state 
 		data["redirect_uri"] = redirect
 		login.URL = BuildAntigravityAuthURLWithPKCE(state, redirect, pkce.CodeChallenge)
 	case "xai":
-		pkce, err := codex.GeneratePKCECodes()
+		pkce, err := xaiauth.GeneratePKCECodes()
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +89,11 @@ func BeginBrowserLogin(ctx context.Context, cfg *config.Config, provider, state 
 		if errDiscover != nil {
 			return nil, errDiscover
 		}
-		nonce := rand.Text()
+		nonceUUID, errNonce := uuid.NewV7()
+		if errNonce != nil {
+			return nil, errNonce
+		}
+		nonce := nonceUUID.String()
 		data["redirect_uri"], data["nonce"] = xaiBrowserRedirect, nonce
 		data["authorization_endpoint"], data["token_endpoint"] = discovery.AuthorizationEndpoint, discovery.TokenEndpoint
 		login.URL, errURL = BuildXAIAuthorizationURL(discovery.AuthorizationEndpoint, xaiBrowserRedirect, pkce.CodeChallenge, state, nonce)

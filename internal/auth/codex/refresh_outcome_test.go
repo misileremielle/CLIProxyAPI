@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
@@ -20,10 +21,15 @@ func TestRefreshOutcomeSurvivesLaterCallAndNewClient(t *testing.T) {
 	calls := 0
 	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
-		if errParse := req.ParseForm(); errParse != nil {
-			t.Fatal(errParse)
+		raw, errRead := io.ReadAll(req.Body)
+		if errRead != nil {
+			t.Fatal(errRead)
 		}
-		if req.Form.Get("refresh_token") == "fresh-authorization" {
+		payload := map[string]string{}
+		if errUnmarshal := json.Unmarshal(raw, &payload); errUnmarshal != nil {
+			t.Fatal(errUnmarshal)
+		}
+		if payload["refresh_token"] == "fresh-authorization" {
 			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"access_token":"fresh-access","refresh_token":"rotated-fresh","expires_in":3600}`)), Request: req}, nil
 		}
 		return nil, errors.New("response lost after possible acceptance")
@@ -86,11 +92,16 @@ func TestRefreshReceiptFollowsLaterRotation(t *testing.T) {
 	calls := 0
 	auth.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
-		if errParse := req.ParseForm(); errParse != nil {
-			t.Fatal(errParse)
+		raw, errRead := io.ReadAll(req.Body)
+		if errRead != nil {
+			t.Fatal(errRead)
+		}
+		payload := map[string]string{}
+		if errUnmarshal := json.Unmarshal(raw, &payload); errUnmarshal != nil {
+			t.Fatal(errUnmarshal)
 		}
 		body := `{"access_token":"access-second","refresh_token":"third","expires_in":3600}`
-		if req.Form.Get("refresh_token") == "first" {
+		if payload["refresh_token"] == "first" {
 			body = `{"access_token":"access-first","refresh_token":"second","expires_in":3600}`
 		}
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil

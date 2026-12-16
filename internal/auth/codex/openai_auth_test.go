@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoeForge/moego/base64"
+	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
@@ -22,6 +24,81 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestNewCodexAuthDoesNotSetRequestTimeout(t *testing.T) {
 	if got := NewCodexAuth(nil).httpClient.Timeout; got != 0 {
 		t.Fatalf("HTTP client timeout = %s, want zero", got)
+	}
+}
+
+func TestGenerateAuthURLMatchesNativeCodexCLI(t *testing.T) {
+	state := strings.Repeat("a", 43)
+	authURL, errGenerate := (&CodexAuth{}).GenerateAuthURL(state, &PKCECodes{CodeChallenge: "challenge"})
+	if errGenerate != nil {
+		t.Fatalf("GenerateAuthURL() error = %v", errGenerate)
+	}
+	want := "https://auth.openai.com/oauth/authorize?response_type=code&client_id=" + ClientID +
+		"&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback&code_challenge=challenge&code_challenge_method=S256&state=" +
+		state + "&scope=openid+profile+email+offline_access+api.connectors.read+api.connectors.invoke&id_token_add_organizations=true&codex_cli_simplified_flow=true&originator=codex_cli_rs"
+	if authURL != want {
+		t.Fatalf("authorization URL = %q, want %q", authURL, want)
+	}
+}
+
+func TestGeneratePKCECodesMatchesNativeCodexCLI(t *testing.T) {
+	pkce, errGenerate := GeneratePKCECodes()
+	if errGenerate != nil {
+		t.Fatalf("GeneratePKCECodes() error = %v", errGenerate)
+	}
+	if len(pkce.CodeVerifier) != 86 {
+		t.Fatalf("code verifier length = %d, want 86", len(pkce.CodeVerifier))
+	}
+	decoded, errDecode := base64.RawURLEncoding.DecodeString(pkce.CodeVerifier)
+	if errDecode != nil || len(decoded) != 64 {
+		t.Fatalf("verifier decoded length = %d, error = %v, want 64 bytes", len(decoded), errDecode)
+	}
+}
+
+func TestRefreshTokensUsesNativeJSONEncoding(t *testing.T) {
+	resetCodexRefreshGroupForTest()
+	t.Cleanup(resetCodexRefreshGroupForTest)
+
+	const refreshToken = "native-refresh-token"
+	var gotBody string
+	var gotContentType string
+	auth := &CodexAuth{
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				gotContentType = req.Header.Get("Content-Type")
+				raw, errRead := io.ReadAll(req.Body)
+				if errRead != nil {
+					t.Fatal(errRead)
+				}
+				gotBody = string(raw)
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(`{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600}`)),
+					Header:     make(http.Header),
+					Request:    req,
+				}, nil
+			}),
+		},
+	}
+
+	tokenData, errRefresh := auth.RefreshTokens(context.Background(), refreshToken)
+	if errRefresh != nil || tokenData == nil || tokenData.AccessToken != "new-access" {
+		t.Fatalf("RefreshTokens() tokenData = %#v, error = %v", tokenData, errRefresh)
+	}
+	if gotContentType != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", gotContentType)
+	}
+	payload := map[string]string{}
+	if errUnmarshal := json.Unmarshal([]byte(gotBody), &payload); errUnmarshal != nil {
+		t.Fatalf("refresh body is not JSON: %v", errUnmarshal)
+	}
+	if payload["client_id"] != ClientID || payload["grant_type"] != "refresh_token" ||
+		payload["refresh_reason"] != "proactive_expiry" || payload["refresh_token"] != refreshToken || len(payload) != 4 {
+		t.Fatalf("refresh body payload = %#v", payload)
+	}
+	wantBody := `{"client_id":"` + ClientID + `","grant_type":"refresh_token","refresh_reason":"proactive_expiry","refresh_token":"` + refreshToken + `"}`
+	if gotBody != wantBody {
+		t.Fatalf("refresh body = %q, want %q", gotBody, wantBody)
 	}
 }
 

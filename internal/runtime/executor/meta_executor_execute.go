@@ -441,7 +441,7 @@ func (e *MetaExecutor) recordMetaRequest(ctx context.Context, auth *cliproxyauth
 	})
 }
 
-// applyMetaClientIdentity stamps the headers Muse Code 1.4.14 sends on
+// applyMetaClientIdentity stamps the headers Muse Code 1.4.28 sends on
 // /v1/responses. Tool-bearing subscription requests also need the canonical
 // tool namespace. Session ids are a fresh UUID-7 per request so
 // proxy traffic does not reuse one Muse session across unrelated clients.
@@ -451,6 +451,7 @@ func applyMetaClientIdentity(req *http.Request) {
 	}
 	req.Header.Set("User-Agent", metaUserAgent())
 	req.Header.Set("X-Client-Id", metaClientSurface)
+	req.Header.Set("X-Api-Version", "1.0.0")
 	if strings.TrimSpace(req.Header.Get("X-Tbh-Session-Id")) != "" {
 		return
 	}

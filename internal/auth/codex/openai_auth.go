@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	log "github.com/sirupsen/logrus"
 )
@@ -27,7 +27,7 @@ const (
 	AuthURL             = "https://auth.openai.com/oauth/authorize"
 	TokenURL            = "https://auth.openai.com/oauth/token"
 	ClientID            = "app_EMoamEEZ73f0CkXaXp7hrann"
-	RedirectURI         = "http://localhost:1455/auth/callback"
+	RedirectURI         = "http://127.0.0.1:1455/auth/callback"
 	codexRefreshTimeout = 30 * time.Second
 )
 
@@ -87,20 +87,20 @@ func (o *CodexAuth) GenerateAuthURL(state string, pkceCodes *PKCECodes) (string,
 		return "", fmt.Errorf("PKCE codes are required")
 	}
 
-	params := url.Values{
-		"client_id":                  {ClientID},
-		"response_type":              {"code"},
-		"redirect_uri":               {RedirectURI},
-		"scope":                      {"openid email profile offline_access"},
-		"state":                      {state},
-		"code_challenge":             {pkceCodes.CodeChallenge},
-		"code_challenge_method":      {"S256"},
-		"prompt":                     {"login"},
-		"id_token_add_organizations": {"true"},
-		"codex_cli_simplified_flow":  {"true"},
-	}
+	query := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "response_type", Value: "code"},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "redirect_uri", Value: RedirectURI},
+		misc.OAuthPair{Key: "code_challenge", Value: pkceCodes.CodeChallenge},
+		misc.OAuthPair{Key: "code_challenge_method", Value: "S256"},
+		misc.OAuthPair{Key: "state", Value: state},
+		misc.OAuthPair{Key: "scope", Value: "openid profile email offline_access api.connectors.read api.connectors.invoke"},
+		misc.OAuthPair{Key: "id_token_add_organizations", Value: "true"},
+		misc.OAuthPair{Key: "codex_cli_simplified_flow", Value: "true"},
+		misc.OAuthPair{Key: "originator", Value: "codex_cli_rs"},
+	)
 
-	authURL := fmt.Sprintf("%s?%s", AuthURL, params.Encode())
+	authURL := fmt.Sprintf("%s?%s", AuthURL, query)
 	return authURL, nil
 }
 
@@ -122,16 +122,16 @@ func (o *CodexAuth) ExchangeCodeForTokensWithRedirect(ctx context.Context, code,
 		return nil, fmt.Errorf("redirect URI is required for token exchange")
 	}
 
-	// Prepare token exchange request
-	data := url.Values{
-		"grant_type":    {"authorization_code"},
-		"client_id":     {ClientID},
-		"code":          {code},
-		"redirect_uri":  {strings.TrimSpace(redirectURI)},
-		"code_verifier": {pkceCodes.CodeVerifier},
-	}
+	// Prepare token exchange request. The ordered form matches native Codex.
+	form := misc.EncodeFormPairs(
+		misc.OAuthPair{Key: "grant_type", Value: "authorization_code"},
+		misc.OAuthPair{Key: "client_id", Value: ClientID},
+		misc.OAuthPair{Key: "code", Value: code},
+		misc.OAuthPair{Key: "redirect_uri", Value: strings.TrimSpace(redirectURI)},
+		misc.OAuthPair{Key: "code_verifier", Value: pkceCodes.CodeVerifier},
+	)
 
-	req, err := http.NewRequestWithContext(ctx, "POST", TokenURL, strings.NewReader(data.Encode()))
+	req, err := http.NewRequestWithContext(ctx, "POST", TokenURL, strings.NewReader(form))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token request: %w", err)
 	}
@@ -243,19 +243,30 @@ func (o *CodexAuth) RefreshTokens(ctx context.Context, refreshToken string) (*Co
 }
 
 func (o *CodexAuth) refreshTokensSingleFlight(ctx context.Context, refreshToken string) (*CodexTokenData, error) {
-	data := url.Values{
-		"client_id":     {ClientID},
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {refreshToken},
-		"scope":         {"openid profile email"},
+	// ChatGPT refresh uses JSON with sorted keys and a refresh reason. This
+	// differs from the form-encoded authorization-code grant above.
+	type refreshRequest struct {
+		ClientID      string `json:"client_id"`
+		GrantType     string `json:"grant_type"`
+		RefreshReason string `json:"refresh_reason"`
+		RefreshToken  string `json:"refresh_token"`
+	}
+	body, errMarshal := json.Marshal(refreshRequest{
+		ClientID:      ClientID,
+		GrantType:     "refresh_token",
+		RefreshReason: "proactive_expiry",
+		RefreshToken:  refreshToken,
+	})
+	if errMarshal != nil {
+		return nil, &RefreshPreSendError{Stage: "request-create", Cause: errMarshal}
 	}
 
-	req, errReq := http.NewRequestWithContext(ctx, "POST", TokenURL, strings.NewReader(data.Encode()))
+	req, errReq := http.NewRequestWithContext(ctx, "POST", TokenURL, strings.NewReader(string(body)))
 	if errReq != nil {
 		return nil, &RefreshPreSendError{Stage: "request-create", Cause: errReq}
 	}
 
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 
 	resp, errDo := o.doRefreshRequest(req)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	codexauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
@@ -137,7 +138,12 @@ func TestRefreshCodexGrantsProtectsPendingRotation(t *testing.T) {
 			calls := 0
 			svc := NewCodexGrantClient(nil, "", &http.Client{Transport: stubRoundTripper(func(req *http.Request) (*http.Response, error) {
 				calls++
-				if errParse := req.ParseForm(); errParse != nil || req.Form.Get("refresh_token") != "B" {
+				raw, errRead := io.ReadAll(req.Body)
+				if errRead != nil {
+					t.Fatal(errRead)
+				}
+				payload := map[string]string{}
+				if errUnmarshal := json.Unmarshal(raw, &payload); errUnmarshal != nil || payload["refresh_token"] != "B" {
 					t.Fatal("expected the second rotation to consume B")
 				}
 				return &http.Response{StatusCode: http.StatusOK, Request: req,

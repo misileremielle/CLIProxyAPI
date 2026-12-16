@@ -45,10 +45,10 @@ func GeneratePKCECodes() (*PKCECodes, error) {
 }
 
 // generateCodeVerifier creates a cryptographically random string
-// of 128 characters using URL-safe base64 encoding
+// of 43 characters using URL-safe base64 encoding, matching Claude Code.
 func generateCodeVerifier() (string, error) {
-	// Generate 96 random bytes (will result in 128 base64 characters)
-	bytes := make([]byte, 96)
+	// Generate 32 random bytes (will result in 43 base64 characters).
+	bytes := make([]byte, 32)
 	_, err := rand.Read(bytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate random bytes: %w", err)

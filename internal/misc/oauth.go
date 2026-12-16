@@ -22,6 +22,33 @@ func GenerateRandomState() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
+// OAuthPair is one ordered key/value pair for an OAuth query or form body.
+type OAuthPair struct {
+	Key   string
+	Value string
+}
+
+// EncodeFormPairs encodes OAuth pairs in the supplied order using
+// application/x-www-form-urlencoded escaping.
+func EncodeFormPairs(pairs ...OAuthPair) string {
+	var builder strings.Builder
+	for i, pair := range pairs {
+		if i > 0 {
+			builder.WriteByte('&')
+		}
+		builder.WriteString(url.QueryEscape(pair.Key))
+		builder.WriteByte('=')
+		builder.WriteString(url.QueryEscape(pair.Value))
+	}
+	return builder.String()
+}
+
+// EncodeQueryPairs encodes OAuth pairs in the supplied order while preserving
+// the %20 escaping used by the native CLIs for spaces in query parameters.
+func EncodeQueryPairs(pairs ...OAuthPair) string {
+	return strings.ReplaceAll(EncodeFormPairs(pairs...), "+", "%20")
+}
+
 // OAuthCallback captures the parsed OAuth callback parameters.
 type OAuthCallback struct {
 	Code             string
@@ -54,6 +81,13 @@ func ParseOAuthCallback(input string) (*OAuthCallback, error) {
 	trimmed := strings.TrimSpace(input)
 	if trimmed == "" {
 		return nil, nil
+	}
+
+	if !strings.Contains(trimmed, "://") && !strings.ContainsAny(trimmed, "?=") && strings.Contains(trimmed, "#") {
+		parts := strings.SplitN(trimmed, "#", 2)
+		if code := strings.TrimSpace(parts[0]); code != "" && strings.TrimSpace(parts[1]) != "" {
+			return &OAuthCallback{Code: code, State: strings.TrimSpace(parts[1])}, nil
+		}
 	}
 
 	candidate := trimmed

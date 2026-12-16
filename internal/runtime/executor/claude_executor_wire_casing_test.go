@@ -14,9 +14,10 @@ import (
 )
 
 // claudeCode2_1_220WireHeaderOrder is the header name sequence captured from a
-// real Claude Code 2.1.220 OAuth POST /v1/messages over HTTP/1.1, minus the four
-// names the Node HTTP layer appends after the sorted block (Connection, Host,
-// Accept-Encoding, Content-Length) and minus User-Agent. Go hardcodes Host,
+// real Claude Code 2.1.220 OAuth POST /v1/messages over HTTP/1.1, plus the
+// first-party x-claude-1p-request-class header introduced by 2.1.345. It omits
+// the four names the Node HTTP layer appends after the sorted block (Connection,
+// Host, Accept-Encoding, Content-Length) and User-Agent. Go hardcodes Host,
 // User-Agent and Content-Length ahead of the sorted block, so those four
 // positions cannot be matched without replacing the request serialiser; the real
 // client carries User-Agent inside the sorted block at index 3.
@@ -37,6 +38,7 @@ var claudeCode2_1_220WireHeaderOrder = []string{
 	"anthropic-dangerous-direct-browser-access",
 	"anthropic-version",
 	"x-app",
+	"x-claude-1p-request-class",
 	"x-claude-code-prompt-id",
 	"x-claude-code-request-class",
 	"x-claude-code-sandy-plover",

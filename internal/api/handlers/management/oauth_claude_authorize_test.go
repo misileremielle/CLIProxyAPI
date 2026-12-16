@@ -135,7 +135,7 @@ func TestStartOAuthV8ClaudeUsesNativeAuthorizationParameters(t *testing.T) {
 	if got := parsed.Query().Get("state"); got != state {
 		t.Error("authorization URL did not preserve the generated state")
 	}
-	const wantScope = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
+	const wantScope = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write org:desktop_config"
 	if got := parsed.Query().Get("scope"); got != wantScope {
 		t.Errorf("authorization scope = %q, want %q", got, wantScope)
 	}
@@ -174,7 +174,8 @@ func TestStartOAuthV8ClaudeOmitsCreateAPIKeyScopeWhenDisabled(t *testing.T) {
 	if errParse != nil {
 		t.Fatalf("parse authorization URL: %v", errParse)
 	}
-	if got := parsed.Query().Get("scope"); got != claude.ClaudeOAuthScope {
-		t.Errorf("authorization scope = %q, want %q", got, claude.ClaudeOAuthScope)
+	const wantScope = "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write org:desktop_config"
+	if got := parsed.Query().Get("scope"); got != wantScope {
+		t.Errorf("authorization scope = %q, want %q", got, wantScope)
 	}
 }

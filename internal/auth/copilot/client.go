@@ -60,7 +60,7 @@ func IsCredentialStatus(status int) bool {
 	return false
 }
 
-const cliVersion = "1.0.117"
+const cliVersion = "1.0.127"
 const CLIEditor = "copilot-cli/" + cliVersion
 
 var errInvalidJSON = errors.New("copilot: invalid upstream JSON")
