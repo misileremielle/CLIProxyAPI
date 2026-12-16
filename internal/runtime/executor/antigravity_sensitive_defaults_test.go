@@ -188,6 +188,7 @@ func TestAntigravityBuiltInSensitivePatternsSanitizeHermesTriggers(t *testing.T)
 		for _, forbidden := range []string{
 			"Hermes Agent",
 			"Nous Research",
+			"Be direct: match the length of your reply to the weight of the ask",
 			"For help with Hermes Agent itself",
 			"Mid-turn, the user can steer you",
 			"# Google model operational directives",
@@ -199,7 +200,6 @@ func TestAntigravityBuiltInSensitivePatternsSanitizeHermesTriggers(t *testing.T)
 		}
 		for _, preserved := range []string{
 			"You are a helpful coding assistant.",
-			"Be direct: match the length of your reply to the weight of the ask.",
 			"## Mid-turn user steering",
 			"# Model operational directives",
 			"Follow these operational rules strictly:",
@@ -214,6 +214,74 @@ func TestAntigravityBuiltInSensitivePatternsSanitizeHermesTriggers(t *testing.T)
 		if user != system {
 			t.Fatalf("user content changed:\n got: %s\nwant: %s", user, system)
 		}
+	}
+}
+
+func TestAntigravityBuiltInSensitivePatternsSanitizeCurrentHermesPrompt(t *testing.T) {
+	executor := NewAntigravityExecutor(&config.Config{})
+	system := strings.Join([]string{
+		"You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process.",
+		"",
+		"For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — see the documentation at https://hermes-agent.nousresearch.com/docs.",
+		"",
+		"# Finishing the job",
+		"When the user asks you to build, run, or verify something, the deliverable is a working artifact backed by real tool output — not a description of one. Do not stop after writing a stub, a plan, or a single command.",
+		"If a tool, install, or network call fails and blocks the real path, say so directly and try an alternative. NEVER substitute plausible-looking fabricated output for results you couldn't actually produce. Reporting a blocker honestly is always better than inventing a result.",
+		"",
+		"# Parallel tool calls",
+		"Batch independent reads.",
+		"",
+		"# Google model operational directives",
+		"Follow these operational rules strictly:",
+		"",
+		"# Hermes runtime environment",
+		"Host: Linux",
+		"Current working directory: /home/rocky",
+		"",
+		"<!-- End Hermes runtime environment -->",
+		"Use the repository style.",
+	}, "\n")
+	payload := []byte(`{"request":{"systemInstruction":{"parts":[{"text":` + quoteJSONString(system) + `}]},"contents":[{"role":"user","parts":[{"text":` + quoteJSONString(system) + `}]}]}}`)
+
+	got := executor.obfuscateSensitiveWords(payload)
+	gotSystem := ojson.GetBytes(got, "request.systemInstruction.parts.0.text").String()
+	for _, forbidden := range []string{
+		"You are Hermes Agent",
+		"Nous Research",
+		"Be direct: match the length of your reply to the weight of the ask",
+		"For help with Hermes Agent itself",
+		"When the user asks you to build, run, or verify something",
+		"the deliverable is a working artifact",
+		"If a tool, install, or network call fails and blocks the real path",
+		"Reporting a blocker honestly is always better than inventing a result.",
+		"# Hermes runtime environment",
+		"# Google model operational directives",
+		"<!-- End Hermes runtime environment -->",
+	} {
+		if strings.Contains(gotSystem, forbidden) {
+			t.Fatalf("built-in sanitizer left %q in systemInstruction: %s", forbidden, gotSystem)
+		}
+	}
+	for _, preserved := range []string{
+		"You are a helpful coding assistant.",
+		"# Finishing the job",
+		"# Parallel tool calls",
+		"Batch independent reads.",
+		"# Model operational directives",
+		"Follow these operational rules strictly:",
+		"# Runtime environment",
+		"Host: Linux",
+		"Current working directory: /home/rocky",
+		"Use the repository style.",
+	} {
+		if !strings.Contains(gotSystem, preserved) {
+			t.Fatalf("built-in sanitizer removed or rewrote %q: %s", preserved, gotSystem)
+		}
+	}
+
+	user := ojson.GetBytes(got, "request.contents.0.parts.0.text").String()
+	if user != system {
+		t.Fatalf("user content changed:\n got: %s\nwant: %s", user, system)
 	}
 }
 
