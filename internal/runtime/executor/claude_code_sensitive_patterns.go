@@ -9,11 +9,12 @@ import "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 // presets: Antigravity operator regex rules are matched first so a fork or local
 // config can override an overlapping default.
 //
-// The rules target the Claude Code / Claude Agent SDK prompts that Google's
-// Cloud Code Assist filter has repeatedly mistaken for quota exhaustion. The
-// larger block and line rules run before the generic Claude Code and Claude
-// Agent SDK rewrites so one deletes the noisy boilerplate instead of leaving a
-// half-sanitized sentence behind.
+// The rules target caller fingerprints that Google's Cloud Code Assist filter
+// has repeatedly mistaken for quota exhaustion: Claude Code / Claude Agent
+// SDK, Hermes Agent, and Pi (including Pi-Bolt). The larger block and line
+// rules run before the generic Claude Code and Claude Agent SDK rewrites so
+// one deletes the noisy boilerplate instead of leaving a half-sanitized
+// sentence behind.
 var defaultCodingAgentSensitivePatterns = []config.SensitivePatternRule{
 	{Pattern: `(?is)<system[-_]conventions>.*?</system[-_]conventions>[ \t]*(?:\r?\n)?`, Replacement: ""},
 	{Pattern: `(?is)<system[-_]directive>.*?</system[-_]directive>[ \t]*(?:\r?\n)?`, Replacement: ""},
@@ -33,4 +34,11 @@ var defaultCodingAgentSensitivePatterns = []config.SensitivePatternRule{
 	{Pattern: `(?im)^[^\r\n]*\bRFC (?:2119|8174)\b[^\r\n]*(?:\r?\n)?`, Replacement: ""},
 	{Pattern: `(?i)Claude Agent SDK`, Replacement: "Agent SDK"},
 	{Pattern: `(?i)Claude Code`, Replacement: "the coding assistant"},
+	{Pattern: `(?im)^[ \t]*You are Hermes Agent\b[^.\r\n]*\.`, Replacement: "You are a helpful coding assistant."},
+	{Pattern: `(?im)^[ \t]*For help with Hermes Agent itself[^\r\n]*(?:\r?\n)?`, Replacement: ""},
+	{Pattern: `(?im)^[ \t]*Mid-turn, the user can steer you:[^\r\n]*(?:\r?\n)?`, Replacement: ""},
+	{Pattern: `(?im)^[ \t]*# Google model operational directives[ \t]*`, Replacement: "# Model operational directives"},
+	{Pattern: `(?im)^[ \t]*<!-- End Hermes runtime environment -->[ \t]*(?:\r?\n)?`, Replacement: ""},
+	{Pattern: `(?im)^[ \t]*You are a coding assistant running inside[^.\r\n]*\.`, Replacement: "You are a coding assistant."},
+	{Pattern: `(?im)^[ \t]*- When asked about:[^\r\n]*(?:\r?\n)?`, Replacement: ""},
 }

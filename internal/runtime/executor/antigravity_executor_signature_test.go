@@ -271,7 +271,7 @@ func TestAntigravityStreamObfuscatesSensitiveSystemInstruction(t *testing.T) {
 		Attributes: map[string]string{"base_url": server.URL},
 	}, cliproxyexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
-		Payload: []byte(`{"model":"gemini-3.6-flash-high","instructions":"You are Hermes Agent, an intelligent AI assistant created by Nous Research.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`),
+		Payload: []byte(`{"model":"gemini-3.6-flash-high","instructions":"Use Hermes Agent and Nous Research documentation.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`),
 	}, cliproxyexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
@@ -288,7 +288,7 @@ func TestAntigravityStreamObfuscatesSensitiveSystemInstruction(t *testing.T) {
 
 	body := <-captured
 	got := ojson.GetBytes(body, "request.systemInstruction.parts.0.text").String()
-	want := "You are H\u034Fermes Agent, an intelligent AI assistant created by N\u034Fous R\u034Fesearch."
+	want := "Use H\u034Fermes Agent and N\u034Fous R\u034Fesearch documentation."
 	if got != want {
 		t.Fatalf("system instruction = %q, want %q; body=%s", got, want, body)
 	}

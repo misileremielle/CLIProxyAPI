@@ -164,3 +164,99 @@ func TestAntigravityBuiltInSensitivePatternsKeepNeutralPrompt(t *testing.T) {
 		t.Fatalf("neutral prompt changed: got %s, want %s", got, neutral)
 	}
 }
+
+func TestAntigravityBuiltInSensitivePatternsSanitizeHermesTriggers(t *testing.T) {
+	executor := NewAntigravityExecutor(&config.Config{})
+	for _, identity := range []string{
+		"You are Hermes Agent, built by Nous Research.",
+		"You are Hermes Agent, an intelligent AI assistant created by Nous Research.",
+	} {
+		system := strings.Join([]string{
+			identity + " Be direct: match the length of your reply to the weight of the ask.",
+			"For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — see the docs.",
+			"## Mid-turn user steering",
+			"Mid-turn, the user can steer you: Hermes delivers their message as a standalone user message right after the latest tool results, wrapped exactly as:",
+			"# Google model operational directives",
+			"Follow these operational rules strictly:",
+			"<!-- End Hermes runtime environment -->",
+			"Use the repository style.",
+		}, "\n")
+		payload := []byte(`{"request":{"systemInstruction":{"parts":[{"text":` + quoteJSONString(system) + `}]},"contents":[{"role":"user","parts":[{"text":` + quoteJSONString(system) + `}]}]}}`)
+
+		got := executor.obfuscateSensitiveWords(payload)
+		gotSystem := ojson.GetBytes(got, "request.systemInstruction.parts.0.text").String()
+		for _, forbidden := range []string{
+			"Hermes Agent",
+			"Nous Research",
+			"For help with Hermes Agent itself",
+			"Mid-turn, the user can steer you",
+			"# Google model operational directives",
+			"<!-- End Hermes runtime environment -->",
+		} {
+			if strings.Contains(gotSystem, forbidden) {
+				t.Fatalf("built-in sanitizer left %q in systemInstruction: %s", forbidden, gotSystem)
+			}
+		}
+		for _, preserved := range []string{
+			"You are a helpful coding assistant.",
+			"Be direct: match the length of your reply to the weight of the ask.",
+			"## Mid-turn user steering",
+			"# Model operational directives",
+			"Follow these operational rules strictly:",
+			"Use the repository style.",
+		} {
+			if !strings.Contains(gotSystem, preserved) {
+				t.Fatalf("built-in sanitizer removed or rewrote %q: %s", preserved, gotSystem)
+			}
+		}
+
+		user := ojson.GetBytes(got, "request.contents.0.parts.0.text").String()
+		if user != system {
+			t.Fatalf("user content changed:\n got: %s\nwant: %s", user, system)
+		}
+	}
+}
+
+func TestAntigravityBuiltInSensitivePatternsSanitizePiTriggers(t *testing.T) {
+	executor := NewAntigravityExecutor(&config.Config{})
+	docsLine := "- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)"
+	for _, preamble := range []string{
+		"You are a coding assistant running inside pi, a coding agent harness.",
+		"You are a coding assistant running inside Pi-Bolt, a build of pi (a coding agent harness) compiled ahead of time.",
+		"You are a coding assistant running inside your development environment.",
+	} {
+		system := strings.Join([]string{
+			preamble + " Help users inspect files, run commands, and modify code.",
+			docsLine,
+			"Keep this line.",
+		}, "\n")
+		payload := []byte(`{"request":{"systemInstruction":{"parts":[{"text":` + quoteJSONString(system) + `}]},"contents":[{"role":"user","parts":[{"text":` + quoteJSONString(system) + `}]}]}}`)
+
+		got := executor.obfuscateSensitiveWords(payload)
+		gotSystem := ojson.GetBytes(got, "request.systemInstruction.parts.0.text").String()
+		for _, forbidden := range []string{
+			"running inside",
+			"Pi-Bolt",
+			"a coding agent harness",
+			"a build of pi",
+			"- When asked about:",
+		} {
+			if strings.Contains(gotSystem, forbidden) {
+				t.Fatalf("built-in sanitizer left %q in systemInstruction: %s", forbidden, gotSystem)
+			}
+		}
+		for _, preserved := range []string{
+			"You are a coding assistant. Help users inspect files, run commands, and modify code.",
+			"Keep this line.",
+		} {
+			if !strings.Contains(gotSystem, preserved) {
+				t.Fatalf("built-in sanitizer removed or rewrote %q: %s", preserved, gotSystem)
+			}
+		}
+
+		user := ojson.GetBytes(got, "request.contents.0.parts.0.text").String()
+		if user != system {
+			t.Fatalf("user content changed:\n got: %s\nwant: %s", user, system)
+		}
+	}
+}
